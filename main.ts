@@ -1,30 +1,36 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// The line is built from its three beats, each a named constant, so the
-// composition is visible and checkable instead of one opaque string —
-// one brutally honest "Restart Required to Install Updates" popup:
-// - update: the restart is for a feature the user has never used;
-// - tabs: the 40 unsaved tabs will not survive the restart;
-// - snooze: there is no snooze button, and there never was.
-// The joke is the honesty: the popup admits the update is trivial,
-// admits the damage is total, and then admits the "later" button was
-// never real. Three escalating confessions, each shorter than the
-// last, so the punchline lands on the final four words.
-// Dry, specific, and painfully realistic: everyone has watched a
-// restart eat unsaved work for an update nobody asked for, and
-// everyone has clicked "Remind me later" knowing it was a lie.
-const UPDATE_BEAT =
-  "Restart required to update a feature you have never used.";
-const TABS_BEAT = "Your 40 unsaved tabs will not survive.";
-const SNOOZE_BEAT = "There is no snooze button. There never was.";
+// One brutally honest "Restart Required to Install Updates" popup,
+// built as three beats that escalate by getting shorter — the joke
+// is the honesty: the popup admits the update is trivial, admits
+// the damage is total, and then admits the "later" button was
+// never real. Each beat is a list of sentences, so the composition
+// is a flat sentence list: the update beat states the pointless
+// restart, the tabs beat states the unsalvageable loss, and the
+// snooze beat lands the double kicker — "There is no snooze
+// button. There never was." — four words after two sentences
+// that keep shrinking, so the punchline lands on the shortest
+// sentence of the line. Dry, specific, and painfully realistic:
+// everyone has watched a restart eat unsaved work for an update
+// nobody asked for, and everyone has clicked "Remind me later"
+// knowing it was a lie.
+const BEATS: readonly (readonly string[])[] = [
+  // The restart is for a feature the user has never used.
+  ["Restart required to update a feature you have never used."],
+  // The 40 unsaved tabs will not survive the restart.
+  ["Your 40 unsaved tabs will not survive."],
+  // There is no snooze button, and there never was.
+  ["There is no snooze button.", "There never was."],
+];
 
-// The beats in order, as one array: the composition is a single join,
-// so no beat can be dropped, duplicated, or reordered by accident.
-const BEATS: readonly string[] = [UPDATE_BEAT, TABS_BEAT, SNOOZE_BEAT];
+// The line's sentences, flattened in beat order: exactly four,
+// each shorter than the one before it, so the timing of the
+// escalation is part of the data, not just a comment.
+const SENTENCES: readonly string[] = BEATS.flat();
 
 function buildLine(): string {
-  return BEATS.join(" ");
+  return SENTENCES.join(" ");
 }
 
 // Entry gate: /output/entry.txt must be UTF-8 text of 1 to 199
@@ -53,28 +59,41 @@ function validate(line: string): void {
   if (line.trim().length === 0) {
     fail("entry must not be blank");
   }
-  // The three beats must compose exactly: the line is nothing more
-  // and nothing less than the beats joined with a single space, in
-  // order, each appearing exactly once. A startsWith check would let
-  // trailing junk or a duplicated beat slip through the length gate.
+  // The line is exactly its sentences joined with a single space,
+  // in order, each appearing exactly once. A startsWith check
+  // would let trailing junk or a duplicated sentence slip through.
   if (line !== buildLine()) {
-    fail("entry is not exactly the composed beats");
+    fail("entry is not exactly the composed sentences");
   }
-  // Every beat appears exactly once, in array order, back to back:
-  // walk the line beat by beat so a reordered or repeated beat fails.
-  let cursor = 0;
-  for (const beat of BEATS) {
-    if (!line.startsWith(beat, cursor)) {
-      fail("entry beats are out of order");
+  // Exactly four sentences: one for the update, one for the tabs,
+  // two for the snooze kicker.
+  if (SENTENCES.length !== 4) {
+    fail(`entry must be exactly four sentences, got ${SENTENCES.length}`);
+  }
+  // Every sentence ends with a period and carries no stray space
+  // at either end, so a sentence can neither run on nor be padded.
+  for (const sentence of SENTENCES) {
+    if (!sentence.endsWith(".")) {
+      fail(`sentence does not end with a period: ${sentence}`);
     }
-    cursor += beat.length + 1;
-    if (line.indexOf(beat, cursor) !== -1) {
-      fail("entry repeats a beat");
+    if (sentence !== sentence.trim() || sentence.includes("  ")) {
+      fail(`sentence has stray spacing: ${sentence}`);
     }
   }
-  // Exactly four periods in the whole line, one ending each sentence
-  // ("used.", "survive.", "button.", "was."). A missing or extra
-  // period would mean a beat was altered.
+  // The escalation is structural: each sentence is strictly
+  // shorter than the one before it (57, 39, 27, 16 chars), so a
+  // reworded beat that flattens the timing fails the gate.
+  for (let i = 1; i < SENTENCES.length; i++) {
+    if (SENTENCES[i].length >= SENTENCES[i - 1].length) {
+      fail(
+        `sentence ${i + 1} (${SENTENCES[i].length} chars) is not shorter ` +
+          `than sentence ${i} (${SENTENCES[i - 1].length} chars)`,
+      );
+    }
+  }
+  // Exactly four periods in the whole line, one ending each
+  // sentence ("used.", "survive.", "button.", "was."). A missing
+  // or extra period would mean a sentence was altered.
   if (line.split(".").length - 1 !== 4) {
     fail("entry must contain exactly four periods");
   }
@@ -84,6 +103,13 @@ function validate(line: string): void {
   if (line.includes("  ")) {
     fail("entry contains a double space");
   }
+  // Plain ASCII only: byte length equals char length, so no hidden
+  // character can smuggle extra content past the char gate.
+  if (new TextEncoder().encode(line).length !== line.length) {
+    fail("entry must be plain ASCII");
+  }
+  // The three concrete anchors the brief demands: the restart, the
+  // 40 unsaved tabs, and the snooze button that never existed.
   if (!line.includes("Restart required")) {
     fail("entry must hold the concrete anchor: the restart");
   }
